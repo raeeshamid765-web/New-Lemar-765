@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="NEW LEMAR">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0B1F4D">
-<title>NEW LEMAR BUSINESS SYSTEM V5.2.1</title>
+<title>NEW LEMAR BUSINESS SYSTEM V5.3</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* Layout: sticky command bar with scrollable tabs above a card grid. A period bar (Gregorian or Solar Hijri) drives dashboard and reports; every cost flows purchase -> unit/job -> invoice so profit is real. */
@@ -85,7 +85,7 @@ main>*,.stag{animation:rise .55s cubic-bezier(.2,.8,.2,1) backwards;animation-de
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 14px;font-size:12px;font-weight:700;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .status{display:inline-block;padding:1px 10px;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.06em;background:var(--grid);white-space:nowrap}
-.status.Paid,.status.OK,.status.Sold,.status.Delivered,.status.Done{background:color-mix(in srgb,var(--win) 18%,transparent);color:var(--win)}
+.status.Paid,.status.OK,.status.Sold,.status.Split,.status.Delivered,.status.Done{background:color-mix(in srgb,var(--win) 18%,transparent);color:var(--win)}
 .status.Partial,.status.LOW,.status.Instock,.status.Inprogress{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
 .status.Unpaid,.status.Review,.status.OUT{background:color-mix(in srgb,var(--loss) 18%,transparent);color:var(--loss)}
 .status.Inrental,.status.Active,.status.Endingsoon,.status.InProgress{background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
@@ -190,7 +190,7 @@ textarea{resize:vertical;min-height:70px}
 <div class="wrap">
   <header class="bar">
     <div class="bar-in">
-      <div class="brand"><svg role="img" aria-label="NEW LEMAR logo"><use href="#nl"/></svg><div><span id="coName">NEW LEMAR</span><small>BUSINESS SYSTEM V5.2.1</small></div></div>
+      <div class="brand"><svg role="img" aria-label="NEW LEMAR logo"><use href="#nl"/></svg><div><span id="coName">NEW LEMAR</span><small>BUSINESS SYSTEM V5.3</small></div></div>
       <div class="acct">
         <div><small>RECEIVABLES</small><span class="big num" id="hRec">0</span></div>
         <div><small>INVENTORY VALUE</small><span class="big num" id="hStk">0</span></div>
@@ -264,7 +264,7 @@ function monthsIn(cal,from,to){const out=[],c=toCal(cal,from);let y=c[0],m=c[1],
 /* ================= state ================= */
 const KEY='newlemar_v5',KEY0='newlemar_v5',OLDKEY='newlemar_v3';
 /* Application release (what you see) and internal data schema (how data is stored) are different things. V5.2 changes no stored structure, so the schema stays 5. */
-const APP_REL='V5.2.1',SCHEMA=5;let LASTLOST=0;
+const APP_REL='V5.3',SCHEMA=5;let LASTLOST=0;
 let S=null,view='dash',sub='pur',q='',fil='all',mHandler=null,lastRep=null,CC=null,DEMO_UNSAVED=false;
 const P={preset:'month',from:today(),to:today(),compare:true};
 const R={type:'summary',cust:'',worker:'',trade:'',asset:''};
@@ -279,8 +279,9 @@ const DEF={
   methods:['Cash','Bank transfer','Hawala','Cheque'],
   wmethods:['Cash','Bank','Other']
 };
-const COLL=['customers','suppliers','purchases','assets','invoices','payments','expenses','rentals','rentpays','suppays','workers','assigns','wpays','productionOrders','productionMaterials','productionExpenses','productionCompletions','inventoryMovements'];
+const COLL=['customers','suppliers','purchases','assets','invoices','payments','expenses','rentals','rentpays','suppays','workers','assigns','wpays','productionOrders','productionMaterials','productionExpenses','productionCompletions','inventoryMovements','containerSplits','deposits'];
 const NEWC=['workers','assigns','wpays'];
+const NEWV53=['containerSplits','deposits'];
 const NEWV5=['productionOrders','productionMaterials','productionExpenses','productionCompletions','inventoryMovements'];
 const WSTAT=['Pending','In Progress','Completed','Cancelled'];
 const newId=()=>S.nid++;
@@ -337,12 +338,17 @@ function validateBackup(d,strict){
   if(d.version!==3&&d.version!==4&&d.version!==5)return 'This backup is from an unknown version of the system and cannot be used here.';
   if(!d.settings||typeof d.settings!=='object'||!d.settings.lists)return 'The file has no settings section.';
   const ids={};
-  for(const k of COLL){if((d.version===3&&NEWC.indexOf(k)>=0&&d[k]==null)||(d.version<5&&NEWV5.indexOf(k)>=0&&d[k]==null))continue;
+  for(const k of COLL){if((NEWV53.indexOf(k)>=0&&d[k]==null)||(d.version===3&&NEWC.indexOf(k)>=0&&d[k]==null)||(d.version<5&&NEWV5.indexOf(k)>=0&&d[k]==null))continue;
     if(!Array.isArray(d[k]))return 'The section "'+k+'" is missing or damaged.';
     for(const r of d[k]){if(!r||typeof r!=='object'||Array.isArray(r))return 'A record in "'+k+'" is damaged.';
       if(!Number.isFinite(r.id)||r.id<=0)return 'A record in "'+k+'" has no valid id.';
       if(ids[r.id])return 'Two records share the same id ('+r.id+').';ids[r.id]=1}}
   const g=k=>d[k]||[];
+  for(const dp of g('deposits')){if(!(+dp.usd>0)||!isDate(dp.date)||!okAmt(dp.usd))return 'A customer deposit has a bad amount or date.';if(!g('customers').some(c=>c.id===dp.customerId))return 'A customer deposit points to a customer that is not in the file.'}
+  {const ap={};g('payments').forEach(p=>{if(p.depositId)ap[p.depositId]=(ap[p.depositId]||0)+(+p.usd||0)});
+   for(const p of g('payments'))if(p.depositId&&!g('deposits').some(dp=>dp.id===p.depositId))return 'A payment points to a deposit that is not in the file.';
+   for(const dp of g('deposits')){const rf=(dp.refunds||[]).reduce((t,r)=>t+(+r.usd||0),0);if((ap[dp.id]||0)+rf>+dp.usd+0.01)return 'A deposit was used for more than its amount.'}}
+  for(const sp of g('containerSplits')){if(!g('assets').some(a=>a.id===sp.sourceId))return 'A container split points to a container that is not in the file.';for(const pc of (sp.pieces||[]))if(!g('assets').some(a=>a.id===pc.assetId))return 'A container split points to a piece that is not in the file.'}
   const nos={};
   for(const i of g('invoices')){if(!Array.isArray(i.lines)||!i.lines.length)return 'Invoice '+i.no+' has no lines.';
     if(!Number.isFinite(+i.no))return 'An invoice has no valid number.';
@@ -460,6 +466,7 @@ function calc(){
       o.status=o.soldInv?'Sold':o.rentedBy?'In rental':'In stock'}
     else{o.usedQty=used[a.id]||0;o.sQty=soldQty[a.id]||0;o.qty=a.qty;o.on=a.qty-o.usedQty-o.sQty+(adjQ[a.id]||0);o.avg=a.qty?total0/a.qty:0;o.total=total0;o.cap=Math.max(0,o.on)*o.avg;o.unitCost=o.avg;o.soldInv=null;
       o.status=o.on<=1e-9?'Out of stock':'In stock'}
+    if(a.splitInto&&a.splitInto.length){o.status='Split';o.cap=0;o.on=0}
     am[a.id]=o;return o}).sort((x,y)=>x.type<y.type?-1:x.type>y.type?1:(x.label<y.label?-1:1));
   const payBy={};S.payments.forEach(p=>(payBy[p.invoiceId]=payBy[p.invoiceId]||[]).push(p));
   const lineCost=l=>l.kind==='unit'?(am[l.assetId]?am[l.assetId].total:0):l.kind==='lot'?l.qty*(typeof l.cost==='number'?l.cost:(am[l.assetId]?am[l.assetId].avg:0)):l.qty*(l.cost||0);
@@ -471,7 +478,7 @@ function calc(){
   const rent=S.rentals.map(r=>{const pays=(rpBy[r.id]||[]).slice().sort((a,b)=>a.date<b.date?-1:1),recv=sum(pays,p=>p.usd),total=r.months*r.monthlyUsd,end=addMonths(r.start,r.months),rep=sum(ex.rental[r.id]||[],e=>e.usd),left=diffDays(t,end);
     const o={r,id:r.id,asset:am[r.assetId],cust:cm[r.customerId],pays,recv,total,bal:total-recv,end,rep,repE:(ex.rental[r.id]||[]).slice(),net:recv-rep,left,
       status:r.status==='Returned'?'Returned':left<0?'Overdue':left<=30?'Ending soon':'Active'};rm[r.id]=o;return o}).sort((a,b)=>a.end<b.end?-1:1);
-  const byType={};assets.forEach(x=>{if(x.cap>0||x.status!=='Sold'&&x.status!=='Out of stock'){const g=byType[x.type]=byType[x.type]||{k:x.type,v:0,n:0};g.v+=x.cap;if(x.cap>0||x.kind==='unit')g.n+=x.kind==='unit'?1:1}});
+  const byType={};assets.forEach(x=>{if(x.cap>0||x.status!=='Sold'&&x.status!=='Out of stock'&&x.status!=='Split'){const g=byType[x.type]=byType[x.type]||{k:x.type,v:0,n:0};g.v+=x.cap;if(x.cap>0||x.kind==='unit')g.n+=x.kind==='unit'?1:1}});
   const lab={cost:sum(assigns,x=>x.cost),paid:sum(S.wpays,p=>p.usd),out:sum(assigns,x=>x.bal),over:sum(assigns,x=>x.over),active:assigns.filter(x=>x.a.status==='Pending'||x.a.status==='In Progress').length,legacyPaid:sum(assigns.filter(x=>x.a.legacy),x=>x.paid),workers:S.workers.length,activeWorkers:S.workers.filter(w=>w.status==='Active').length};
   assets.forEach(x=>{if(x.assetId)x.asset=am[x.assetId]});assigns.forEach(x=>{x.asset=x.a.assetId?am[x.a.assetId]:null});
   return {cm,sm,am,pum,pur,assets,im,inv,rm,rent,lineCost,ex,byType,invValue:sum(assets,x=>x.cap),rec:sum(inv,x=>x.bal),pay:sum(pur,x=>x.due),assigns,asm,workers,wkm,wm,lab};
@@ -484,10 +491,12 @@ function syncAssets(pu,dry){
   const C=calc(),keep={},conv=(v,c,r)=>c==='AFN'?v/(r||1):v,tc=pu.tcur||pu.cur,tr_=pu.rate;
   pu.lines.forEach(l=>{if(l.assetId)keep[l.assetId]=1});
   for(const a of S.assets){if(a.purchaseId===pu.id&&!keep[a.id]){const x=C.am[a.id];
+    if(a.splitInto)return 'A removed line was split into new containers ('+x.label+'). Undo the split first.';
     if(x.soldInv||x.sQty>0)return 'A removed line is already sold ('+x.label+').';if(x.rentedBy||S.rentals.some(r=>r.assetId===a.id))return 'A removed line has a rental ('+x.label+').';
     if(x.ee.length||x.labs.length||x.usedQty>0)return 'A removed line has expenses, labor or material use ('+x.label+'). Delete those first.'}}
   if(dry)return null;
   pu.lines.forEach(l=>{let a=l.assetId?S.assets.find(x=>x.id===l.assetId):null;const isU=!isCounted(l.atype);
+    if(a&&a.splitInto){keep[a.id]=1;return}
     if(!a){a={id:newId(),purchaseId:pu.id};S.assets.push(a);l.assetId=a.id}keep[a.id]=1;
     a.kind=isU?'unit':'lot';a.type=l.atype;a.sub=l.sub||'';a.no=isU?String(l.no||'').trim().toUpperCase():'';a.name=isU?'':(l.sub||'');a.date=pu.date;a.qty=isU?1:l.qty;
     a.cost=Math.round(conv(l.price||0,pu.cur,pu.rate)*10000)/10000;a.tr=Math.round(conv(l.tr||0,tc,tr_)*10000)/10000});
@@ -538,7 +547,7 @@ const opt=arr=>arr.map(x=>({v:x,l:x}));
 const custOpts=()=>S.customers.map(c=>({v:c.id,l:c.name}));
 const supOpts=()=>S.suppliers.map(c=>({v:c.id,l:c.name}));
 const invOpts=()=>S.invoices.slice().sort((a,b)=>b.no-a.no).map(i=>({v:i.id,l:'#'+i.no+' · '+((S.customers.find(c=>c.id===i.customerId)||{}).name||'Walk-in')}));
-const unitAssetOpts=()=>{const C=CC||calc();return C.assets.filter(x=>x.kind==='unit').map(x=>({v:x.id,l:x.type+' · '+x.label+(x.soldInv?' (sold)':x.rentedBy?' (in rental)':'')}))};
+const unitAssetOpts=()=>{const C=CC||calc();return C.assets.filter(x=>x.kind==='unit'&&x.status!=='Split').map(x=>({v:x.id,l:x.type+' · '+x.label+(x.soldInv?' (sold)':x.rentedBy?' (in rental)':'')}))};
 const lotOpts=()=>{const C=CC||calc();return C.assets.filter(x=>x.kind==='lot'&&x.on>1e-9).map(x=>({v:x.id,l:x.type+' · '+x.label+' (on hand '+x.on+')'}))};
 const linkOpts=type=>{const C=CC||calc();
   if(type==='asset')return unitAssetOpts();
@@ -573,6 +582,7 @@ const ENT={
 const DEFV={customers:()=>({type:L('types')[0]}),suppliers:()=>({}),payments:()=>({date:today(),currency:'USD',rate:S.settings.rate,method:L('methods')[0]}),rentpays:()=>({date:today(),currency:'USD',rate:S.settings.rate,method:L('methods')[0]}),suppays:()=>({date:today(),currency:'USD',rate:S.settings.rate,method:L('methods')[0]})};
 function openEntity(name,id,pre){
   CC=calc();const E=ENT[name],fs=E.f(),rec=id?S[name].find(x=>x.id===id):null,vals=rec?Object.assign({},rec):Object.assign(DEFV[name](),pre||{});
+  if(name==='deposits'){if(!S.customers.length){toast('Add a customer first');return}if(!id&&vals.customerId==null)vals.customerId=S.customers[0].id}
   if(name==='payments'&&!id&&vals.invoiceId==null){if(!S.invoices.length){toast('Create an invoice first');return}vals.invoiceId=(CC.inv.filter(x=>x.bal>.005)[0]||CC.inv[0]).id}
   if(name==='rentpays'&&!id&&vals.rentalId==null){if(!S.rentals.length){toast('Create a rental first');return}vals.rentalId=(CC.rent.filter(x=>x.bal>.005)[0]||CC.rent[0]).id}
   if(name==='suppays'&&!id&&vals.purchaseId==null){if(!S.purchases.length){toast('Record a purchase first');return}vals.purchaseId=(CC.pur.filter(x=>x.due>.005)[0]||CC.pur[0]).id}
@@ -581,7 +591,10 @@ function openEntity(name,id,pre){
     const v=readFields(fs);
     for(const f of fs){if(f.t==='date'&&f.req&&!isDate(v[f.k])){toast('Enter a valid date');return false}if(f.req&&f.t!=='date'&&f.t!=='select'&&(v[f.k]==null||String(v[f.k]).trim()==='')){toast('Please fill in: '+f.l);return false}if(f.t==='select'&&f.req&&(v[f.k]==null||v[f.k]==='')){toast('Please choose: '+f.l);return false}}
     if(name==='customers'||name==='suppliers'){if(S[name].some(x=>x.name.trim().toLowerCase()===String(v.name).trim().toLowerCase()&&(!rec||x.id!==rec.id))){toast('This name already exists');return false}}
-    if(name==='payments'||name==='rentpays'||name==='suppays'){if(!toUsd(v,v.amount,v.currency,v.rate))return false}
+    if(name==='payments'||name==='rentpays'||name==='suppays'||name==='deposits'){if(!toUsd(v,v.amount,v.currency,v.rate))return false}
+    if(name==='deposits'){v.customerId=+v.customerId;if(!S.customers.some(c=>c.id===v.customerId)){toast('Choose a customer');return false}
+      if(rec){const dc=depCalc().find(z=>z.id===rec.id);if(dc&&(dc.applied+dc.ref>0.005)){if(v.customerId!==rec.customerId){toast('This deposit was already used, so the customer cannot be changed');return false}if(v.usd<dc.applied+dc.ref-0.005){toast('The deposit cannot be less than what was already applied or returned ('+usd(dc.applied+dc.ref)+')');return false}}}}
+    if(name==='payments'&&rec&&rec.depositId){if(+v.invoiceId!==rec.invoiceId||Math.abs(v.usd-rec.usd)>0.005){toast('This payment came from a customer deposit. To change the amount or invoice, delete it (the money returns to the deposit) and apply again.');return false}}
     if(name==='payments'){v.invoiceId=+v.invoiceId;const iv=CC.im[v.invoiceId];if(!iv){toast('Choose a valid invoice');return false}
       const other=iv.paid-(rec&&rec.invoiceId===v.invoiceId?rec.usd:0);if(v.usd+other>iv.total+0.01){toast('More than the balance of invoice #'+iv.no+' ('+usd(iv.total-other)+' left)');return false}
       if(v.date<iv.date){toast('The payment date is before the invoice date ('+iv.date+')');return false}}
@@ -594,7 +607,7 @@ function openEntity(name,id,pre){
     if(rec)Object.assign(rec,v);else{v.id=newId();S[name].push(v)}
     save();render();toast(E.t+' saved')},{extra});
   rateSync();
-  if(name==='payments'||name==='rentpays'||name==='suppays'){const sel=$('#f_'+fs[0].k);if(rec)sel.value=rec[fs[0].k]}
+  if(name==='payments'||name==='rentpays'||name==='suppays'||name==='deposits'){const sel=$('#f_'+fs[0].k);if(rec)sel.value=rec[fs[0].k]}
 }
 /* ---------- expenses ---------- */
 function openExpense(id,pre){
@@ -651,7 +664,7 @@ function openAsset(id,pre){
 function openRental(id,pre){
   CC=calc();const rec=id?S.rentals.find(x=>x.id===id):null;
   const vals=rec?Object.assign({currency:'USD',rate:S.settings.rate,monthly:rec.monthlyUsd},rec):Object.assign({start:today(),months:1,currency:'USD',rate:S.settings.rate,status:'Active',monthly:0},pre||{});
-  const avail=CC.assets.filter(x=>x.kind==='unit'&&(!x.soldInv)&&(!x.rentedBy||(rec&&rec.assetId===x.id)));
+  const avail=CC.assets.filter(x=>x.kind==='unit'&&x.status!=='Split'&&(!x.soldInv)&&(!x.rentedBy||(rec&&rec.assetId===x.id)));
   if(!avail.length&&!rec){toast('Add an item to Company Inventory first (or all items are sold or already rented)');return}
   const fs=[{k:'assetId',l:'Item (from inventory)',t:'select',opts:()=>avail.map(x=>({v:x.id,l:x.type+' · '+x.label})),req:1},{k:'customerId',l:'Customer',t:'select',opts:custOpts,req:1},{k:'start',l:'Start date',t:'date',req:1},{k:'months',l:'Number of months',t:'number',req:1},{k:'monthly',l:'Rent per month',t:'number',req:1},{k:'currency',l:'Currency',t:'select',opts:CUR},{k:'rate',l:'AFN per 1 USD (if AFN)',t:'number'},{k:'status',l:'Status',t:'select',opts:()=>opt(['Active','Returned'])},{k:'notes',l:'Notes',t:'textarea',wide:1}];
   if(!S.customers.length){toast('Add the customer first (Customers tab)');return}
@@ -674,7 +687,7 @@ function openRental(id,pre){
 const nv=(r,c)=>{const e=r.querySelector('[data-c="'+c+'"]');const v=e?parseFloat(e.value):NaN;return isFinite(v)?v:0};
 const KS=[['unit','Inventory item (numbered)'],['lot','Material / counted item'],['custom','Service / other']];
 function itemOptions(kind,sel,invId){const C=CC;let o='';
-  if(kind==='unit'){const us=C.assets.filter(x=>x.kind==='unit'&&(x.soldInv===invId&&invId||!x.soldInv&&!x.rentedBy));o='<option value="">Choose item...</option>'+us.map(x=>'<option value="'+x.id+'"'+(String(sel)===String(x.id)?' selected':'')+'>'+esc(x.type+' · '+x.label+' · cost '+usd(x.total))+'</option>').join('')}
+  if(kind==='unit'){const us=C.assets.filter(x=>x.kind==='unit'&&x.status!=='Split'&&(x.soldInv===invId&&invId||!x.soldInv&&!x.rentedBy));o='<option value="">Choose item...</option>'+us.map(x=>'<option value="'+x.id+'"'+(String(sel)===String(x.id)?' selected':'')+'>'+esc(x.type+' · '+x.label+' · cost '+usd(x.total))+'</option>').join('')}
   else if(kind==='lot'){o='<option value="">Choose item...</option>'+C.assets.filter(x=>x.kind==='lot'&&(x.on>1e-9||String(sel)===String(x.id))).map(x=>'<option value="'+x.id+'"'+(String(sel)===String(x.id)?' selected':'')+'>'+esc(x.label+' (on hand '+x.on+')')+'</option>').join('')}
   else o='<option value="">Custom item</option>';
   return o}
@@ -697,8 +710,8 @@ function bindLines(rowFn,readFn,recalc,invId,onChange){
   recalc()}
 function openInvoice(id){
   CC=calc();const rec=id?S.invoices.find(x=>x.id===id):null;
-  const vals=rec?Object.assign({},rec):{no:S.settings.nextInvoice,date:today(),rate:S.settings.rate,customerId:'',notes:''};
-  const fs=[{k:'no',l:'Invoice number',t:'number',req:1},{k:'date',l:'Date',t:'date',req:1},{k:'customerId',l:'Customer',t:'select',blank:'Walk-in / no customer',opts:custOpts},{k:'rate',l:'AFN per 1 USD',t:'number',req:1}];
+  const vals=rec?Object.assign({delStatus:'Not delivered'},rec):{no:S.settings.nextInvoice,date:today(),rate:S.settings.rate,customerId:'',notes:'',delStatus:'Not delivered'};
+  const fs=[{k:'no',l:'Invoice number',t:'number',req:1},{k:'date',l:'Date',t:'date',req:1},{k:'customerId',l:'Customer',t:'select',blank:'Walk-in / no customer',opts:custOpts},{k:'rate',l:'AFN per 1 USD',t:'number',req:1},{k:'delStatus',l:'Delivery',t:'select',opts:()=>opt(['Not delivered','Delivered'])},{k:'delDate',l:'Delivery date (optional)',t:'date'},{k:'place',l:'Delivery / installation place (optional)',wide:1}];
   openModal(id?'Edit invoice #'+rec.no:'New invoice',fieldsHTML(fs,vals)+'<div style="margin-top:14px"><div class="scroll"><table class="lines"><thead><tr><th>Type</th><th>Item</th><th>Description</th><th>Qty</th><th>Unit price</th><th>Unit cost</th><th class="r">Amount</th><th></th></tr></thead><tbody id="lbody">'+(rec?rec.lines:[{kind:'unit',qty:1}]).map(l=>lineRow(l,id)).join('')+'</tbody></table></div><button type="button" class="btn sm" data-addline style="margin-top:8px">+ Add line</button><div class="tot" id="ltot"></div></div><label style="margin-top:12px">Notes (shown on invoice)<textarea id="f_notes">'+esc(vals.notes)+'</textarea></label>'+
     '<p class="mut" style="font-size:12px;margin:12px 0 0">The cost of each item comes from Company Inventory (purchase price, transport and every expense linked to it). An individual item can be sold only once. If you delete an invoice the item goes back to inventory.</p>',()=>{
     const v=readFields(fs),lines=readInvLines().filter(l=>l.qty>0&&(l.desc||l.assetId));
@@ -718,7 +731,10 @@ function openInvoice(id){
         const was=sum(rec?rec.lines.filter(x=>x.kind==='lot'&&x.assetId===l.assetId):[],x=>x.qty),need=sum(lines.filter(x=>x.kind==='lot'&&x.assetId===l.assetId),x=>x.qty);
         if(need>a.on+was+1e-9){toast('Not enough '+a.label+' in inventory (on hand '+(a.on+was)+')');return false}
         const old=rec?rec.lines.find(x=>x.kind==='lot'&&x.assetId===l.assetId&&typeof x.cost==='number'):null;l.cost=old?old.cost:Math.round(a.avg*10000)/10000}}
-    const o={no:v.no,date:v.date,customerId:v.customerId?+v.customerId:'',rate:v.rate,notes:$('#f_notes').value,lines};
+    if(v.delDate&&!isDate(v.delDate)){toast('Enter a valid delivery date');return false}
+    if(v.delStatus==='Delivered'&&!v.delDate){toast('Enter the delivery date of the delivered items');return false}
+    if(v.delDate&&v.delDate<v.date){toast('The delivery date is before the invoice date');return false}
+    const o={no:v.no,date:v.date,customerId:v.customerId?+v.customerId:'',rate:v.rate,notes:$('#f_notes').value,lines,delStatus:v.delStatus==='Delivered'?'Delivered':'Not delivered',delDate:v.delDate||'',place:(v.place||'').trim()};
     const total=sum(lines,l=>l.qty*l.price);if(rec){const paid=sum(S.payments.filter(p=>p.invoiceId===rec.id),p=>p.usd);if(paid>total+0.01){toast('Payments received ('+usd(paid)+') are more than the new total');return false}}
     if(rec)Object.assign(rec,o);else{o.id=newId();S.invoices.push(o);if(o.no>=S.settings.nextInvoice)S.settings.nextInvoice=o.no+1}
     save();render();toast('Invoice saved');setTimeout(()=>openInvoiceDoc(rec?rec.id:o.id),50)},{submit:'Save invoice'});
@@ -781,7 +797,7 @@ function invoiceDocHTML(x){
   const i=x.i,c=x.cust;
   return '<div class="doc"><div class="dh">'+companyHead()+'<div style="text-align:end"><div style="font-size:22px;font-weight:800">INVOICE</div><div class="mono" style="font-size:18px">No. '+i.no+'</div><div class="mono">'+esc(i.date)+'</div><div class="tg">'+jal(i.date)+'</div></div></div>'+
    '<div style="margin-bottom:14px"><div class="tg">BILL TO</div><b style="font-size:15px">'+esc(c?c.name:'Walk-in customer')+'</b>'+(c&&c.phone?'<div class="mono">'+esc(c.phone)+'</div>':'')+(c&&(c.province||c.address)?'<div>'+esc([c.province,c.address].filter(Boolean).join(', '))+'</div>':'')+'</div>'+
-   '<table><thead><tr><th>#</th><th>Description</th><th style="text-align:end">Qty</th><th style="text-align:end">Unit price</th><th style="text-align:end">Amount</th></tr></thead><tbody>'+
+   deliveryHTML(i)+'<table><thead><tr><th>#</th><th>Description</th><th style="text-align:end">Qty</th><th style="text-align:end">Unit price</th><th style="text-align:end">Amount</th></tr></thead><tbody>'+
    i.lines.map((l,k)=>'<tr><td>'+(k+1)+'</td><td>'+esc(l.desc)+'</td><td class="mono" style="text-align:end">'+l.qty+'</td><td class="mono" style="text-align:end">'+usd(l.price)+'</td><td class="mono" style="text-align:end">'+usd(l.qty*l.price)+'</td></tr>').join('')+'</tbody></table>'+
    '<div class="tt"><b>Total (USD)</b><b class="mono">'+usd(x.total)+'</b><span>Equivalent (AFN at '+i.rate+')</span><span class="mono">'+afn(x.total*i.rate)+'</span><span>Paid</span><span class="mono">'+usd(x.paid)+'</span><b>Balance due</b><b class="mono">'+usd(x.bal)+'</b></div>'+
    (x.pays.length?'<div style="margin-top:16px"><div class="tg">PAYMENTS RECEIVED</div>'+x.pays.map(p=>'<div class="mono" style="font-size:12px">'+esc(p.date)+' &nbsp; '+usd(p.usd)+' &nbsp; '+esc(p.method)+(p.currency==='AFN'?' (AFN '+Math.round(p.amount)+')':'')+'</div>').join('')+'</div>':'')+
@@ -828,8 +844,8 @@ function vDash(C){
    '<div class="card"><h3><span>Inventory by type</span></h3>'+barRows(Object.values(C.byType).filter(x=>x.v>0).sort((a,b)=>b.v-a.v),usd)+'</div></div>';
   return h}
 const cust=(C,x)=>x.cust?x.cust.name:'Walk-in';
-function invRows(C){return C.inv.filter(x=>hit('#'+x.no+' '+cust(C,x)+' '+x.date+' '+x.status+' '+x.i.lines.map(l=>l.desc).join(' '))).map(x=>({attr:'data-inv="'+x.id+'"',cells:['<b>#'+x.no+'</b>',dual(x.date),esc(cust(C,x)),num(usd(x.total)),num(usd(x.paid)),num(usd(x.bal),x.bal>.005?'warnc':''),pill(x.status),num(usd(x.net),cls(x.net))]}))}
-const invCols=[{h:'No'},{h:'Date'},{h:'Customer'},{h:'Total',r:1},{h:'Paid',r:1},{h:'Balance',r:1},{h:'Status'},{h:'Net profit',r:1}];
+function invRows(C){return C.inv.filter(x=>hit('#'+x.no+' '+cust(C,x)+' '+x.date+' '+x.status+' '+x.i.lines.map(l=>l.desc).join(' '))).map(x=>({attr:'data-inv="'+x.id+'"',cells:['<b>#'+x.no+'</b>',dual(x.date),esc(cust(C,x)),num(usd(x.total)),num(usd(x.paid)),num(usd(x.bal),x.bal>.005?'warnc':''),pill(x.status),delCell(x),num(usd(x.net),cls(x.net))]}))}
+const invCols=[{h:'No'},{h:'Date'},{h:'Customer'},{h:'Total',r:1},{h:'Paid',r:1},{h:'Balance',r:1},{h:'Status'},{h:'Delivery'},{h:'Net profit',r:1}];
 const vInv=C=>'<div class="hd"><h2 class="sec-title">Invoices</h2><button class="btn pri" data-act="newInv">+ New invoice</button></div>'+searchBar('Search number, customer, item...')+'<div class="card" style="padding:4px 8px" id="tbl">'+table(invCols,invRows(C))+'</div>';
 function payRows(C){return S.payments.slice().sort((a,b)=>a.date<b.date?1:-1).map(p=>({p,x:C.im[p.invoiceId]})).filter(r=>hit(r.p.date+' '+r.p.method+' '+(r.x?'#'+r.x.no+' '+cust(C,r.x):''))).map(r=>({attr:'data-edit="payments:'+r.p.id+'"',cells:[dual(r.p.date),r.x?'#'+r.x.no:'-',esc(r.x?cust(C,r.x):'-'),esc(r.p.method),num(usd(r.p.usd),'pos')+(r.p.currency==='AFN'?'<span class="sub">AFN '+Math.round(r.p.amount)+' @ '+r.p.rate+'</span>':''),esc(r.p.notes||'')]}))}
 const payCols=[{h:'Date'},{h:'Invoice'},{h:'Customer'},{h:'Method'},{h:'Amount',r:1},{h:'Notes'}];
@@ -850,12 +866,12 @@ function vPur(C){const tabs='<div class="seg" style="align-self:flex-start">'+SU
   return '<div class="hd"><h2 class="sec-title">Purchases</h2>'+btn+'</div>'+tabs+'<p class="mut" style="margin:0;font-size:12px">Every purchase has a supplier. One purchase can hold many containers; each has its own number, price and transport. We owe suppliers now: <b class="num">'+usd(C.pay)+'</b>.</p>'+searchBar('Search supplier, container number...')+'<div class="card" style="padding:4px 8px" id="tbl">'+subTable(C)+'</div>'}
 const subTable=C=>sub==='pur'?table(purCols,purRows(C)):sub==='sup'?table(supCols,supRows(C)):table(spayCols,spayRows(C));
 /* inventory */
-function assetRows(C){return C.assets.filter(x=>(fil==='showsold'||(x.status!=='Sold'&&x.status!=='Out of stock'))&&hit(x.type+' '+x.label+' '+x.status+' '+(x.sup?x.sup.name:''))).map(x=>({attr:'data-asset="'+x.id+'"',cells:[esc(x.type),'<b>'+esc(x.label)+'</b>',num(x.kind==='lot'?x.on:1),num(usd(x.base)),num(usd(x.exp),'mut'),num(usd(x.kind==='lot'?x.cap:x.total)),pill(x.status),esc(x.sup?x.sup.name:'')]}))}
+function assetRows(C){return C.assets.filter(x=>(fil==='showsold'||(x.status!=='Sold'&&x.status!=='Out of stock'&&x.status!=='Split'))&&hit(x.type+' '+x.label+' '+x.status+' '+(x.sup?x.sup.name:''))).map(x=>({attr:'data-asset="'+x.id+'"',cells:[esc(x.type),'<b>'+esc(x.label)+'</b>',num(x.kind==='lot'?x.on:1),num(usd(x.base)),num(usd(x.exp),'mut'),num(usd(x.kind==='lot'?x.cap:x.total)),pill(x.status),esc(x.sup?x.sup.name:'')]}))}
 const assetCols=[{h:'Type'},{h:'Item'},{h:'Qty',r:1},{h:'Price + transport',r:1},{h:'Expenses + labor',r:1},{h:'Real cost (capital)',r:1},{h:'Status'},{h:'Bought from'}];
 function vAssets(C){const types=Object.values(C.byType).filter(x=>x.v>0.004||x.n>0).sort((a,b)=>b.v-a.v);
   return '<div class="hd"><h2 class="sec-title">Company inventory</h2><button class="btn pri" data-new="assets">+ Add item</button></div>'+
    '<div class="grid g-kpi"><div class="card kpi stag"><small>TOTAL INVESTED CAPITAL</small><div class="v">'+num(usd(C.invValue))+'</div><div class="s">Everything the company owns, at real cost</div></div>'+types.map(t=>'<div class="card kpi stag"><small>'+esc(t.k).toUpperCase()+'</small><div class="v">'+num(usd(t.v))+'</div><div class="s">'+t.n+' item(s)</div></div>').join('')+'</div>'+
-   searchBar('Search type, number, supplier...','<button class="btn sm" data-fil="'+(fil==='showsold'?'all':'showsold')+'">'+(fil==='showsold'?'Hide sold items':'Show sold items')+'</button>')+'<div class="card" style="padding:4px 8px" id="tbl">'+table(assetCols,assetRows(C))+'</div>'}
+   searchBar('Search type, number, supplier...','<button class="btn sm" data-fil="'+(fil==='showsold'?'all':'showsold')+'">'+(fil==='showsold'?'Hide sold and split items':'Show sold and split items')+'</button>')+'<div class="card" style="padding:4px 8px" id="tbl">'+table(assetCols,assetRows(C))+'</div>'}
 function openAssetDoc(id){
   const C=calc(),x=C.am[id];if(!x)return;const rows=[];
   if(x.kind==='unit'){rows.push(['Purchase price',x.a.cost]);if(x.a.tr)rows.push(['Transport',x.a.tr])}else{rows.push(['Bought: '+x.qty+' x '+usd(x.a.cost),x.qty*x.a.cost]);if(x.a.tr)rows.push(['Transport',x.a.tr])}
@@ -1032,7 +1048,7 @@ function laborReport(C,o,r){
 }
 function laborCtrl(){const C=CC;return '<label>Worker<select id="r_worker"><option value="">All workers</option>'+S.workers.map(w=>'<option value="'+w.id+'"'+(String(w.id)===String(R.worker)?' selected':'')+'>'+esc(w.name)+'</option>').join('')+'</select></label><label>Profession<select id="r_trade"><option value="">All</option>'+L('trades').map(t=>'<option'+(R.trade===t?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Container / item<select id="r_asset"><option value="">All</option><option value="none"'+(R.asset==='none'?' selected':'')+'>General labor / project</option>'+C.assets.filter(x=>x.kind==='unit').map(a=>'<option value="'+a.id+'"'+(String(a.id)===String(R.asset)?' selected':'')+'>'+esc(a.type+' '+a.label)+'</option>').join('')+'</select></label>'}
 /* ================= reports ================= */
-const RTYPES=[['summary','Monthly and yearly summary'],['sales','Sales'],['profit','Profit by invoice'],['sold','Profit on sold items'],['inv','Company inventory'],['rent','Rentals'],['recv','Receivables by customer'],['stmt','Customer statement'],['exp','Expenses'],['pur','Purchases by supplier'],['pay','Supplier balances']].concat(LREP);
+const RTYPES=[['summary','Monthly and yearly summary'],['sales','Sales'],['profit','Profit by invoice'],['sold','Profit on sold items'],['inv','Company inventory'],['rent','Rentals'],['recv','Receivables by customer'],['stmt','Customer statement'],['exp','Expenses'],['pur','Purchases by supplier'],['pay','Supplier balances'],['dep','Customer deposits'],['deliv','Deliveries'],['splits','Container splits']].concat(LREP);
 const U=v=>({v:v,f:'usd'}),PC=v=>({v:v,f:'pct'});
 function buildReport(C){
   const r=curRange(),T=RTYPES.find(x=>x[0]===R.type)[1],o={title:T,tables:[]},inR=d=>d>=r.from&&d<=r.to;
@@ -1055,7 +1071,7 @@ function buildReport(C){
     rows.sort((a,b)=>a[0]<b[0]?-1:1);o.tables.push({title:'Items sold in period',cols:['Date','Invoice','Type','Item','Qty','Sold for','Real cost','Profit','Margin'],rows,foot:['Total','','','',sum(rows,r=>r[4]),U(sum(rows,r=>r[5].v)),U(sum(rows,r=>r[6].v)),U(sum(rows,r=>r[7].v)),'']});
     const m={};rows.forEach(r=>{const g=m[r[2]]=m[r[2]]||{k:r[2],q:0,a:0,c:0};g.q+=r[4];g.a+=r[5].v;g.c+=r[6].v});const bs=Object.values(m);
     o.tables.push({title:'By type',cols:['Type','Qty sold','Sold for','Real cost','Profit'],rows:bs.map(g=>[g.k,g.q,U(g.a),U(g.c),U(g.a-g.c)]),foot:['Total',sum(bs,g=>g.q),U(sum(bs,g=>g.a)),U(sum(bs,g=>g.c)),U(sum(bs,g=>g.a-g.c))]})}
-  if(R.type==='inv'){const vis=C.assets.filter(x=>x.status!=='Sold'&&x.status!=='Out of stock');o.title='Company inventory (now)';
+  if(R.type==='inv'){const vis=C.assets.filter(x=>x.status!=='Sold'&&x.status!=='Out of stock'&&x.status!=='Split');o.title='Company inventory (now)';
     const tt=Object.values(C.byType).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);o.tables.push({title:'Invested capital by type',cols:['Type','Items','Real cost'],rows:tt.map(t=>[t.k,t.n,U(t.v)]),foot:['Total',sum(tt,t=>t.n),U(C.invValue)]});
     o.tables.push({title:'All items',cols:['Type','Item','Qty','Price + transport','Expenses','Real cost','Status','Bought from'],rows:vis.map(x=>[x.type,x.label,x.kind==='lot'?x.on:1,U(x.base),U(x.exp),U(x.kind==='lot'?x.cap:x.total),x.status,x.sup?x.sup.name:'']),foot:['Total','','',U(sum(vis,x=>x.base)),U(sum(vis,x=>x.exp)),U(C.invValue),'','']})}
   if(R.type==='rent'){const rs=C.rent;o.title='Rentals (today)';o.tables.push({cols:['Item','Customer','Started','Ends','Total rent','Received','Remaining','Repairs','Status'],rows:rs.map(x=>[(x.asset?x.asset.type+' '+x.asset.label:'?'),x.cust?x.cust.name:'',x.r.start,x.end,U(x.total),U(x.recv),U(x.bal),U(x.rep),x.status]),foot:['Total','','','',U(sum(rs,x=>x.total)),U(sum(rs,x=>x.recv)),U(sum(rs,x=>x.bal)),U(sum(rs,x=>x.rep)),'']});
@@ -1072,6 +1088,7 @@ function buildReport(C){
     o.tables.push({title:'Every container / item bought',cols:['Date','Supplier','Type','Number / name','Qty','Price','Transport','Total'],rows,foot:['Total','','','',sum(rows,r=>r[4]),U(sum(rows,r=>r[5].v)),U(sum(rows,r=>r[6].v)),U(sum(rows,r=>r[7].v))]})}
   if(R.type==='pay'){o.title='What we owed suppliers on '+r.to;const rs=owedAt(C,r.to).filter(g=>Math.abs(g.b)>.005||g.t>0).sort((a,b)=>b.b-a.b);o.tables.push({cols:['Supplier','Purchases','Bought','Paid (up to this date)','We owed'],rows:rs.map(g=>[g.sup?g.sup.name:'?',g.n,U(g.t),U(g.p),U(g.b)]),foot:['Total',sum(rs,g=>g.n),U(sum(rs,g=>g.t)),U(sum(rs,g=>g.p)),U(sum(rs,g=>g.b))]})}
   if(R.type.indexOf('l_')===0)laborReport(C,o,r);
+  extraReports(C,o,r);
   return o;
 }
 const fmtCell=c=>c&&typeof c==='object'?(c.f==='pct'?c.v.toFixed(1)+'%':usd(c.v)):esc(c);
@@ -1101,7 +1118,7 @@ function vSet(){
 
 function migLog(){const ms=(S.migrations||[]).slice(-3).reverse();if(!ms.length)return '';return '<div class="tg mut" style="margin-top:12px">UPGRADE LOG</div>'+ms.map(m=>'<div style="font-size:12px;margin-top:6px">'+fmtStamp(m.at)+' &middot; from version '+m.from+(m.release?' to '+m.release+' (schema '+m.schema+')':'')+(m.before!=null?', records '+m.before+' to '+m.after+', lost '+m.lost:'')+': '+m.moved+' wage record(s) moved to Labor, '+m.workers+' worker(s) created, '+m.kept+' kept in Expenses.'+(m.issues.length?' Issues: '+esc(m.issues.join(' | ')):'')+'</div>').join('')}
 /* ================= render ================= */
-const TABS=[['dash','Dashboard'],['inv','Invoices'],['pay','Payments'],['cust','Customers'],['pur','Purchases'],['assets','Company Inventory'],['prod','Production'],['move','Stock Movement'],['rent','Rentals'],['exp','Expenses'],['labor','Labor'],['rep','Reports'],['set','Settings']];
+const TABS=[['dash','Dashboard'],['inv','Invoices'],['pay','Payments'],['cust','Customers'],['pur','Purchases'],['assets','Company Inventory'],['prod','Production'],['rent','Rentals'],['exp','Expenses'],['labor','Labor'],['rep','Reports'],['set','Settings']];
 function setTabs(){const nav=$('#tabs');if(!nav.firstChild)nav.innerHTML=TABS.map(t=>'<button role="tab" data-tab="'+t[0]+'">'+t[1]+'</button>').join('')+'<span class="ind"></span>';const ind=$('.ind',nav);$$('button',nav).forEach(b=>{const on=b.dataset.tab===view;b.setAttribute('aria-selected',on);if(on){ind.style.left=b.offsetLeft+'px';ind.style.width=b.offsetWidth+'px'}})}
 /* ===== V5 Production module: costs are real expense records (single source), stock is deducted through the existing material-expense mechanism ===== */
 const PO=()=>S.productionOrders,pnext=()=>'NL-PROD-'+String(Math.max(0,...PO().map(o=>parseInt(String(o.code).replace(/\D/g,''))||0))+1).padStart(4,'0');
@@ -1124,6 +1141,7 @@ function containerProblemC(C,assetId,exceptId,isNew){
   if(a.a.productionId&&a.a.productionId!==exceptId)return 'Item '+a.no+' is already a finished production product.';
   const other=PO().find(o=>o.id!==exceptId&&o.type==='conversion'&&o.status!=='Cancelled'&&o.assetId===assetId);
   if(other)return 'Container '+a.no+' is already assigned to the active order '+other.code+'.';
+  if(a.status==='Split')return 'Container '+a.no+' was split into new containers. Use one of the new pieces.';
   if(a.status==='Sold')return 'Container '+a.no+' is already sold.';
   if(isNew&&a.status!=='In stock')return 'Container '+a.no+' is not in stock ('+a.status+').';
   return '';
@@ -1411,7 +1429,7 @@ function render(){
   const C=calc(),root=$('#view');CC=C;
   $('#coName').textContent=S.settings.company;$('#hRec').textContent=usd(C.rec);$('#hStk').textContent=usd(C.invValue);document.title=S.settings.company+' Business System '+APP_REL;
   setTabs();
-  const V={dash:C=>vDash(C)+vDashProd(C),inv:vInv,pay:vPay,cust:vCust,pur:vPur,assets:vAssets,prod:vProd,move:vMove,rent:vRent,exp:vExp,labor:vLabor,rep:vRep,set:vSet};
+  const V={dash:C=>vDash(C)+vDashProd(C)+vDashV53(C),inv:vInv,pay:C=>vPay(C)+vDepCard(C),cust:vCust,pur:vPur,assets:vAssets,prod:vProd,move:vMove,rent:vRent,exp:vExp,labor:vLabor,rep:vRep,set:vSet};
   root.innerHTML=V[view](C);
   if(view==='set'){const st=$('#stInfo');if(st){const u=storageInfo(),lb=lastBackup();if(ST.desktop){st.innerHTML='your data is stored in a real file on this computer: <b>'+esc(ST.info())+'</b>. Last backup you confirmed as saved: <b>'+fmtStamp(lb)+'</b>.'}else st.innerHTML='this system uses about '+u.kb.toLocaleString('en-US')+' KB of the roughly 5,000 KB that a browser allows ('+u.pct+'% full). Last backup you confirmed as saved: <b>'+fmtStamp(lb)+'</b>. Browsers (especially Safari on iPhone) can erase website data that is not used for a long time, so the backup file is your real protection.'}}
   Array.from(root.children).forEach((c,i)=>c.style.setProperty('--i',i));$$('.stag',root).forEach((c,i)=>c.style.setProperty('--i',i));
@@ -1488,13 +1506,14 @@ function undoDelete(){
   UST.pop();saveUst();applyTheme();setSave('Saved in this browser','ok');render();toast('Undone: '+ent.label.toLowerCase())}
 function deleteCore(n,id){
   const C=calc();
-  const used=x=>(x.a.productionId&&S.productionOrders.some(o=>o.done.some(d=>d.codes.indexOf(x.a.no)>=0)))?'it is a completed production unit recorded in a production order':x.soldInv?'it is sold on invoice #'+C.im[x.soldInv].no:(x.sQty>0?'some of it is sold on invoices':(S.rentals.some(r=>r.assetId===x.id)?'it has a rental':(x.labs.length?'labor is linked to it':(x.ee.length?'expenses are linked to it':(x.usedQty>0?'it was used as material':'')))));
+  const used=x=>(x.a.splitInto)?'it was split into new containers (undo the split first)':(x.a.productionId&&S.productionOrders.some(o=>o.done.some(d=>d.codes.indexOf(x.a.no)>=0)))?'it is a completed production unit recorded in a production order':x.soldInv?'it is sold on invoice #'+C.im[x.soldInv].no:(x.sQty>0?'some of it is sold on invoices':(S.rentals.some(r=>r.assetId===x.id)?'it has a rental':(x.labs.length?'labor is linked to it':(x.ee.length?'expenses are linked to it':(x.usedQty>0?'it was used as material':'')))));
   if(n==='invoices'){S.payments=S.payments.filter(p=>p.invoiceId!==id);S.expenses.forEach(x=>{if(x.linkType==='invoice'&&x.linkId===id){x.linkType='none';x.linkId=''}})}
-  if(n==='customers'){if(S.invoices.some(i=>i.customerId===id)||S.rentals.some(r=>r.customerId===id)){toast('This customer has invoices or rentals, so it cannot be deleted.');return false}}
+  if(n==='deposits'){const dc=depCalc().find(z=>z.id===id);if(dc&&(dc.applied>0.005||dc.ref>0.005)){toast('This deposit was already applied or returned, so it cannot be deleted.');return false}}
+  if(n==='customers'){if(S.invoices.some(i=>i.customerId===id)||S.rentals.some(r=>r.customerId===id)||S.deposits.some(d=>d.customerId===id)){toast('This customer has invoices or rentals, so it cannot be deleted.');return false}}
   if(n==='suppliers'){if(S.purchases.some(p=>p.supplierId===id)){toast('This supplier has purchases, so it cannot be deleted.');return false}}
   if(n==='purchases'){for(const a of S.assets.filter(a=>a.purchaseId===id)){const w=used(C.am[a.id]);if(w){toast('Cannot delete this purchase: '+C.am[a.id].label+' - '+w+'. Fix that first.');return false}}
     S.assets=S.assets.filter(a=>a.purchaseId!==id);S.suppays=S.suppays.filter(p=>p.purchaseId!==id)}
-  if(n==='assets'){const x=C.am[id];const w=x&&used(x);if(w){toast('Cannot delete: '+w+'.');return false}}
+  if(n==='assets'){const x=C.am[id];if(x&&(x.a.splitInto||x.a.splitFrom)){toast('This container is part of a split. Use "Undo split" on the original container.');return false}const w=x&&used(x);if(w){toast('Cannot delete: '+w+'.');return false}}
   if(n==='rentals'){S.rentpays=S.rentpays.filter(p=>p.rentalId!==id);S.expenses.forEach(x=>{if(x.linkType==='rental'&&x.linkId===id){x.linkType='none';x.linkId=''}})}
   if(n==='workers'){if(S.assigns.some(a=>a.workerId===id)){toast('This worker has work assignments. Delete or reassign them first, or set the worker to Inactive.');return false}}
   if(n==='assigns'){S.wpays=S.wpays.filter(p=>p.assignId!==id)}
@@ -1633,6 +1652,115 @@ function boot(){
   loadUst();applyTheme();render();
   if(ok&&(wasV3||fromOld||(pre&&pre.version<5))){const m=S.migrations[S.migrations.length-1];if(m)openModal('Upgrade finished',migReportHTML(m),null,{nosubmit:1})}
 }
+/* ================= V5.3: container split, customer deposits, delivery info ================= */
+const cents=x=>Math.round(x*100);
+function allocEqual(total,n,start){const t=cents(total),b=Math.floor(t/n),rem=t-b*n,st=start||0,a=[];for(let i=0;i<n;i++)a.push((b+(((i-st+n*4)%n)<rem?1:0))/100);return a}
+function allocWeights(total,w){const t=cents(total),sw=w.reduce((p,c)=>p+c,0),a=[];let s=0;for(let i=0;i<w.length;i++){const v=i===w.length-1?t-s:Math.round(t*w[i]/sw);a.push(v/100);s+=v}return a}
+function splitProblem(C,id){const x=C.am[id];
+  if(!x||x.kind!=='unit')return 'Only a numbered container can be split.';
+  if(x.type!=='Containers')return 'Only an item of type Containers can be split.';
+  if(x.a.splitInto&&x.a.splitInto.length)return 'This container is already split.';
+  if(x.a.productionId)return 'This is a finished production product, not a container.';
+  if(x.soldInv)return 'This container is already sold.';
+  if(x.rentedBy)return 'This container is in an active rental. End the rental first.';
+  if(PO().some(o=>o.type==='conversion'&&o.status!=='Cancelled'&&o.assetId===id))return 'This container is used by a production order. Finish or cancel that order first.';
+  return ''}
+function openSplit(id){
+  CC=calc();const x=CC.am[id],pb=splitProblem(CC,id);if(pb){toast(pb);return}
+  const orig=r2(x.total0),len0=parseFloat(x.sub);
+  const fs=[{k:'date',l:'Date of the split',t:'date',req:1},{k:'mode',l:'How to divide the original container cost',t:'select',opts:()=>[{v:'equal',l:'Equally between the pieces'},{v:'length',l:'By length (feet)'},{v:'manual',l:'Manual amounts'}]},
+    {k:'parts',l:'New parts bought (doors, back walls...) - total for all pieces',t:'number'},{k:'cut',l:'Cutting / welding cost - total (optional)',t:'number'},{k:'currency',l:'Parts and cutting prices are in',t:'select',opts:CUR},{k:'rate',l:'AFN per 1 USD (if AFN)',t:'number'},{k:'notes',l:'Notes',t:'textarea',wide:1}];
+  const vals={date:today(),mode:'equal',currency:'USD',rate:S.settings.rate,parts:'',cut:''};
+  const row=(sz)=>'<tr class="sp"><td><input data-s="no" placeholder="New container number" style="min-width:150px"></td><td><input data-s="size" placeholder="20ft" value="'+esc(sz||'')+'" style="width:78px"></td><td class="mf"><input data-s="man" type="number" inputmode="decimal" step="any" placeholder="USD" style="width:90px"></td><td><button type="button" class="btn sm" data-sprm="1">x</button></td></tr>';
+  const half=len0>0?(len0/2)+'ft':'';
+  openModal('Split container '+esc(x.no),'<p class="mut" style="margin:0 0 10px">Container <b>'+esc(x.no)+'</b> ('+esc(x.sub||'')+') cost <b class="num">'+usd(orig)+'</b> (price, transport and expenses). It is cut into new containers, each with its own number. The cost of the new parts and cutting is divided <b>equally</b> between the pieces. Nothing is counted twice: the total of the pieces is the original cost plus the new parts and cutting.</p>'+fieldsHTML(fs,vals)+
+    '<div style="margin-top:14px"><div class="scroll"><table class="lines"><thead><tr><th>New container number</th><th>Size</th><th class="mf">Manual cost</th><th></th></tr></thead><tbody id="spbody">'+row(half)+row(half)+'</tbody></table></div><button class="btn sm" type="button" id="spadd">+ Add another piece</button></div><div id="spprev" class="card" style="margin-top:12px;box-shadow:none"></div>',()=>{
+    const P=plan();if(P.err){toast(P.err);return false}
+    const v=P.v,n=P.pcs.length;
+    if(n<2){toast('A split needs at least two pieces');return false}
+    if(!isDate(v.date)){toast('Enter a valid date');return false}
+    if(x.date&&v.date<x.date){toast('The split date is before the container was acquired ('+x.date+')');return false}
+    const seen={};
+    for(const p of P.pcs){if(!p.no){toast('Enter the container number of every piece');return false}if(!p.size){toast('Enter the size of every piece (for example 20ft)');return false}
+      const k=ikey('',p.no);if(seen[k]){toast('The number '+p.no+' is used twice');return false}seen[k]=1;
+      if(S.assets.some(a=>a.kind==='unit'&&a.type===x.type&&ikey('',a.no)===k)){toast('The number '+p.no+' already exists in Containers. Each new piece needs a new number.');return false}}
+    const C2=calc(),pb2=splitProblem(C2,id);if(pb2){toast(pb2);return false}
+    const want=r2(orig+P.partsU+P.cutU),got=r2(sum(P.pcs,p=>p.total));if(Math.abs(want-got)>0.011){toast('Internal check failed: pieces total '+usd(got)+' but should be '+usd(want)+'. Nothing was saved.');return false}
+    const splitId=newId(),ids=[],pieces=[];
+    P.pcs.forEach(p=>{const a={id:newId(),purchaseId:'',kind:'unit',type:x.type,sub:p.size,no:p.no,name:'',date:v.date,qty:1,cost:Math.round(p.total*10000)/10000,tr:0,notes:'Cut from container '+x.no+(v.notes?' · '+v.notes:''),currency:'USD',rate:S.settings.rate,splitFrom:id,splitId};
+      S.assets.push(a);ids.push(a.id);pieces.push({assetId:a.id,no:p.no,size:p.size,orig:p.orig,parts:p.parts,cut:p.cut,total:p.total})});
+    x.a.splitInto=ids;x.a.splitId=splitId;
+    S.containerSplits.push({id:splitId,date:v.date,sourceId:id,sourceNo:x.no,sourceSub:x.sub,origUsd:orig,partsUsd:P.partsU,cutUsd:P.cutU,mode:v.mode,notes:v.notes||'',pieces});
+    save();render();toast('Container split into '+n+' new containers')});
+  rateSync();
+  function plan(){const v=readFields(fs),rows=$$('#spbody .sp').map(r=>({no:r.querySelector('[data-s=no]').value.trim().toUpperCase(),size:r.querySelector('[data-s=size]').value.trim(),man:parseFloat(r.querySelector('[data-s=man]').value)})),n=rows.length;
+    const cv=a=>{a=+a||0;if(a<0)return NaN;return v.currency==='AFN'?(v.rate>0?a/v.rate:NaN):a},partsU=r2(cv(v.parts)),cutU=r2(cv(v.cut));
+    if(!(partsU>=0)||!(cutU>=0))return {err:'Enter valid parts and cutting amounts (and the AFN rate if they are in AFN). They cannot be negative.',v,pcs:rows};
+    let o;if(v.mode==='equal')o=allocEqual(orig,n,0);else if(v.mode==='length'){const w=rows.map(r=>parseFloat(r.size));if(w.some(z=>!(z>0)))return {err:'Enter the size of every piece in feet (like 20ft) to divide by length, or choose another way to divide.',v,pcs:rows};o=allocWeights(orig,w)}
+      else{if(rows.some(r=>!(r.man>=0)))return {err:'Enter the manual cost of every piece.',v,pcs:rows};o=rows.map(r=>r2(r.man));if(Math.abs(sum(o,z=>z)-orig)>0.01)return {err:'The manual costs total '+usd(sum(o,z=>z))+' but the original container cost is '+usd(orig)+'. They must be equal.',v,pcs:rows}}
+    const remO=cents(orig)%n,remP=cents(partsU)%n,pa=allocEqual(partsU,n,remO),ca=allocEqual(cutU,n,(remO+remP)%n);
+    return {v,partsU,cutU,pcs:rows.map((r,i)=>Object.assign({},r,{orig:o[i],parts:pa[i],cut:ca[i],total:r2(o[i]+pa[i]+ca[i])}))}}
+  const prev=()=>{const P=plan();$$('#spbody .mf').forEach(e=>e.style.display=(P.v&&P.v.mode==='manual')?'':'none');
+    const th=$('#spbody').closest('table').querySelector('th.mf');if(th)th.style.display=(P.v&&P.v.mode==='manual')?'':'none';
+    $('#spprev').innerHTML=P.err?'<span class="warnc">'+esc(P.err)+'</span>':'<div class="scroll"><table><thead><tr><th>Piece</th><th class="r">Container share</th><th class="r">New parts</th><th class="r">Cutting</th><th class="r">Real cost</th></tr></thead><tbody>'+P.pcs.map(p=>'<tr><td>'+esc(p.no||'?')+' · '+esc(p.size)+'</td><td class="r num">'+usd(p.orig)+'</td><td class="r num">'+usd(p.parts)+'</td><td class="r num">'+usd(p.cut)+'</td><td class="r num"><b>'+usd(p.total)+'</b></td></tr>').join('')+'</tbody><tfoot><tr><td><b>Total</b></td><td class="r num">'+usd(sum(P.pcs,p=>p.orig))+'</td><td class="r num">'+usd(P.partsU)+'</td><td class="r num">'+usd(P.cutU)+'</td><td class="r num"><b>'+usd(sum(P.pcs,p=>p.total))+'</b></td></tr></tfoot></table></div>'};
+  const mb=$('#mform');mb.addEventListener('input',prev);mb.addEventListener('change',prev);
+  $('#spadd').addEventListener('click',()=>{$('#spbody').insertAdjacentHTML('beforeend',row(''));prev()});
+  $('#spbody').addEventListener('click',e=>{if(e.target.closest('[data-sprm]')){if($$('#spbody .sp').length>2){e.target.closest('tr').remove();prev()}else toast('A split needs at least two pieces')}});
+  prev()}
+async function undoSplit(id){
+  const C=calc(),x=C.am[id],sp=S.containerSplits.find(s=>s.sourceId===id);if(!x||!sp){toast('This container has no split to undo.');return}
+  for(const p of sp.pieces){const y=C.am[p.assetId];if(!y)continue;
+    if(y.soldInv||y.rentedBy||y.ee.length||y.labs.length||S.invoices.some(i=>i.lines.some(l=>l.assetId===y.id))||S.rentals.some(r=>r.assetId===y.id)||PO().some(o=>o.assetId===y.id)||y.a.productionId){toast('Cannot undo: piece '+y.no+' is already sold, rented, has expenses or is used in production.');return}}
+  const w=await askDlg('Undo the split?','<p>The '+sp.pieces.length+' new containers ('+sp.pieces.map(p=>esc(p.no)).join(', ')+') will be removed and container <b>'+esc(x.no)+'</b> comes back to inventory with its old cost.</p>',[{v:'go',l:'Undo the split',cls:'danger'},{v:'cancel',l:'Keep',cls:'pri'}]);
+  if(w!=='go')return;
+  const ids=sp.pieces.map(p=>p.assetId);S.assets=S.assets.filter(a=>ids.indexOf(a.id)<0);delete x.a.splitInto;delete x.a.splitId;S.containerSplits=S.containerSplits.filter(s=>s.id!==sp.id);
+  save();closeModal();render();toast('Split undone. Container '+x.no+' is back in inventory.')}
+(function(){const _o=openAssetDoc;openAssetDoc=function(id){_o(id);const C=calc(),x=C.am[id];if(!x||x.kind!=='unit')return;const f=$('#mform');if(!f)return;
+  let h='';if(x.a.splitFrom){const sp=S.containerSplits.find(s=>s.id===x.a.splitId);h+='<p class="mut" style="margin:8px 0 0;font-size:12px">Cut from container <b>'+esc(sp?sp.sourceNo:'?')+'</b> on '+esc(sp?sp.date:'')+'. <button class="btn sm" type="button" data-asset="'+x.a.splitFrom+'">Open the original container</button></p>'}
+  if(x.a.splitInto){const sp=S.containerSplits.find(s=>s.id===x.a.splitId);h+='<p class="mut" style="margin:8px 0 0;font-size:12px">This container was split on '+esc(sp?sp.date:'')+' into: '+(sp?sp.pieces.map(p=>esc(p.no)+' ('+esc(p.size)+', '+usd(p.total)+')').join(', '):'')+'. Its cost now belongs to those pieces.</p>'}
+  let b='';if(!splitProblem(C,id))b+='<button class="btn" type="button" data-split="'+id+'">Split container</button>';if(x.a.splitInto)b+='<button class="btn" type="button" data-undosplit="'+id+'">Undo split</button>';
+  if(h||b)f.insertAdjacentHTML('beforeend',h+(b?'<div class="act noprint">'+b+'</div>':''))}})();
+document.addEventListener('click',e=>{let el;if(el=e.target.closest('[data-split]')){closeModal();openSplit(+el.dataset.split);return}if(el=e.target.closest('[data-undosplit]')){undoSplit(+el.dataset.undosplit);return}
+  if(el=e.target.closest('[data-depdoc]')){openDepositDoc(+el.dataset.depdoc);return}if(el=e.target.closest('[data-depapply]')){openDepApply(+el.dataset.depapply);return}if(el=e.target.closest('[data-deprefund]')){openDepRefund(+el.dataset.deprefund);return}});
+/* ---------- customer deposits (money received before an invoice exists) ---------- */
+function depCalc(){const by={};S.payments.forEach(p=>{if(p.depositId)(by[p.depositId]=by[p.depositId]||[]).push(p)});
+  return S.deposits.map(d=>{const ap=by[d.id]||[],applied=r2(sum(ap,p=>p.usd)),ref=r2(sum(d.refunds||[],r=>r.usd));return {d,id:d.id,cust:S.customers.find(c=>c.id===d.customerId),ap,applied,ref,bal:r2(d.usd-applied-ref)}}).sort((a,b)=>a.d.date<b.d.date?1:a.d.date>b.d.date?-1:b.id-a.id)}
+const vDepCard=C=>{const D=depCalc(),held=sum(D,x=>x.bal);
+  return '<div class="hd" style="margin-top:22px"><h2 class="sec-title">Customer deposits</h2><button class="btn pri" data-new="deposits">+ New deposit</button></div><p class="mut" style="margin:0;font-size:12px">Money a customer gave before an invoice exists. It is <b>not counted as a sale or as collected</b> until you apply it to an invoice. Held now: <b class="num">'+usd(held)+'</b>.</p><div class="card" style="padding:4px 8px">'+
+   table([{h:'Date'},{h:'Customer'},{h:'Deposit',r:1},{h:'Applied',r:1},{h:'Returned',r:1},{h:'Held now',r:1},{h:'Notes'}],D.map(x=>({attr:'data-depdoc="'+x.id+'"',cells:[dual(x.d.date),esc(x.cust?x.cust.name:'?'),num(usd(x.d.usd)),num(usd(x.applied)),num(usd(x.ref)),num(usd(x.bal),x.bal>.005?'warnc':''),esc(x.d.notes||'')]})))+'</div>'};
+function openDepositDoc(id){const x=depCalc().find(z=>z.id===id);if(!x)return;
+  const ap=x.ap.map(p=>{const iv=calc().im[p.invoiceId];return '<span>'+esc(p.date)+' · applied to invoice #'+(iv?iv.no:'?')+'</span><span class="num">'+usd(p.usd)+'</span>'}).join(''),rf=(x.d.refunds||[]).map(r=>'<span>'+esc(r.date)+' · returned to customer'+(r.notes?' ('+esc(r.notes)+')':'')+'</span><span class="num">'+usd(r.usd)+'</span>').join('');
+  openModal('Deposit · '+esc(x.cust?x.cust.name:'?'),'<div class="kv"><span class="mut">Date</span><span class="num">'+esc(x.d.date)+'</span><span class="mut">Method</span><span>'+esc(x.d.method||'')+'</span><span class="mut">Notes</span><span>'+esc(x.d.notes||'-')+'</span><b>Deposit received</b><b class="num">'+usd(x.d.usd)+(x.d.currency==='AFN'?' (AFN '+Math.round(x.d.amount)+' @ '+x.d.rate+')':'')+'</b>'+ap+rf+'<b>Still held</b><b class="num '+(x.bal>.005?'warnc':'')+'">'+usd(x.bal)+'</b></div>',null,{nosubmit:1});
+  $('#mform').insertAdjacentHTML('beforeend','<div class="act noprint">'+(x.bal>.005?'<button class="btn pri" type="button" data-depapply="'+id+'">Apply to invoice</button><button class="btn" type="button" data-deprefund="'+id+'">Return to customer</button>':'')+'<button class="btn" type="button" data-edit="deposits:'+id+'">Edit</button></div>')}
+function openDepApply(id){const x=depCalc().find(z=>z.id===id);if(!x||x.bal<=.005){toast('Nothing is left in this deposit');return}CC=calc();
+  const ivs=CC.inv.filter(i=>i.i.customerId===x.d.customerId&&i.bal>.005);if(!ivs.length){toast('This customer has no unpaid invoice yet. Create the invoice first.');return}
+  const fs=[{k:'invoiceId',l:'Invoice',t:'select',opts:()=>ivs.map(i=>({v:i.id,l:'#'+i.no+' · '+i.date+' · owed '+usd(i.bal)})),req:1},{k:'date',l:'Date',t:'date',req:1},{k:'amount',l:'Amount to apply (USD)',t:'number',req:1}];
+  openModal('Apply deposit to an invoice','<p class="mut" style="margin:0 0 10px">Held in this deposit: <b class="num">'+usd(x.bal)+'</b>. The amount becomes a normal payment on the invoice.</p>'+fieldsHTML(fs,{invoiceId:ivs[0].id,date:today(),amount:Math.min(x.bal,ivs[0].bal).toFixed(2)}),()=>{
+    const v=readFields(fs),cur=depCalc().find(z=>z.id===id),iv=calc().im[+v.invoiceId];if(!iv){toast('Choose an invoice');return false}
+    const a=r2(v.amount);if(!(a>0)){toast('Enter the amount');return false}if(a>cur.bal+0.005){toast('More than the deposit still holds ('+usd(cur.bal)+')');return false}if(a>iv.bal+0.01){toast('More than the invoice balance ('+usd(iv.bal)+')');return false}
+    if(!isDate(v.date)){toast('Enter a valid date');return false}if(v.date<iv.date){toast('The date is before the invoice date ('+iv.date+')');return false}if(v.date<cur.d.date){toast('The date is before the deposit date ('+cur.d.date+')');return false}
+    S.payments.push({id:newId(),invoiceId:iv.id,date:v.date,amount:a,currency:'USD',rate:iv.i.rate,usd:a,method:'Deposit',notes:'From deposit of '+cur.d.date,depositId:id});
+    save();render();toast('Deposit applied to invoice #'+iv.no)});
+  const sel=$('#f_invoiceId');sel.addEventListener('change',()=>{const i=ivs.find(z=>z.id===+sel.value);if(i)$('#f_amount').value=Math.min(x.bal,i.bal).toFixed(2)})}
+function openDepRefund(id){const x=depCalc().find(z=>z.id===id);if(!x||x.bal<=.005){toast('Nothing is left in this deposit');return}
+  const fs=[{k:'date',l:'Date returned',t:'date',req:1},{k:'amount',l:'Amount returned (USD)',t:'number',req:1},{k:'notes',l:'Reason / notes',wide:1}];
+  openModal('Return deposit to customer','<p class="mut" style="margin:0 0 10px">Held: <b class="num">'+usd(x.bal)+'</b>. This only records that the money went back; it is not a sale or an expense.</p>'+fieldsHTML(fs,{date:today(),amount:x.bal.toFixed(2)}),()=>{
+    const v=readFields(fs),cur=depCalc().find(z=>z.id===id),a=r2(v.amount);if(!isDate(v.date)){toast('Enter a valid date');return false}if(v.date<cur.d.date){toast('The date is before the deposit date');return false}if(!(a>0)){toast('Enter the amount');return false}if(a>cur.bal+0.005){toast('More than the deposit still holds ('+usd(cur.bal)+')');return false}
+    (cur.d.refunds=cur.d.refunds||[]).push({id:newId(),date:v.date,usd:a,notes:(v.notes||'').trim()});save();render();toast('Return recorded')})}
+/* ---------- extra reports ---------- */
+function extraReports(C,o,r){const inR=d=>d>=r.from&&d<=r.to;
+  if(R.type==='dep'){const D=depCalc().filter(x=>inR(x.d.date));o.tables.push({cols:['Date','Customer','Deposit','Applied to invoices','Returned','Held now','Notes'],rows:D.map(x=>[x.d.date,x.cust?x.cust.name:'?',U(x.d.usd),U(x.applied),U(x.ref),U(x.bal),x.d.notes||'']),foot:['Total','',U(sum(D,x=>x.d.usd)),U(sum(D,x=>x.applied)),U(sum(D,x=>x.ref)),U(sum(D,x=>x.bal)),'']})}
+  if(R.type==='deliv'){const xs=C.inv.filter(x=>inR(x.date)).sort((a,b)=>a.no-b.no);o.tables.push({cols:['Invoice','Date','Customer','Delivery','Delivery date','Place','Total','Balance'],rows:xs.map(x=>['#'+x.no,x.date,cust(C,x),x.i.delStatus||'Not recorded',x.i.delDate||'',x.i.place||'',U(x.total),U(x.bal)])})}
+  if(R.type==='splits'){const rows=[];S.containerSplits.filter(s=>inR(s.date)).forEach(s=>s.pieces.forEach(p=>{const a=C.am[p.assetId];rows.push([s.date,s.sourceNo,p.no,p.size,U(p.orig),U(p.parts),U(p.cut),U(p.total),a?a.status:'-'])}));
+    o.tables.push({cols:['Split date','Original container','New container','Size','Share of original cost','New parts','Cutting','Real cost','Status now'],rows,foot:['Total','','','',U(sum(rows,x=>x[4].v)),U(sum(rows,x=>x[5].v)),U(sum(rows,x=>x[6].v)),U(sum(rows,x=>x[7].v)),'']})}}
+function vDashV53(C){const held=sum(depCalc(),x=>x.bal),und=C.inv.filter(x=>x.i.delStatus!=='Delivered'&&x.i.lines.some(l=>l.kind==='unit')).length,spl=S.containerSplits.length;
+  const T=(l,v)=>'<div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px"><small class="mut">'+l+'</small><div class="big num">'+v+'</div></div>';
+  return '<h3 style="margin:18px 0 8px">Deposits, delivery and splits</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">'+T('Customer deposits held',usd(held))+T('Sold items not yet delivered',und)+T('Containers split so far',spl)+'</div>'}
+const delCell=x=>x.i.delStatus==='Delivered'?'<span class="status Delivered">Delivered</span>'+(x.i.delDate?'<span class="sub">'+esc(x.i.delDate)+'</span>':''):(x.i.place||x.i.delDate?'<span class="status Pending">Not delivered</span>':'<span class="mut">-</span>');
+const deliveryHTML=i=>(i.place||i.delDate)?'<div style="margin-bottom:14px"><div class="tg">DELIVERY / INSTALLATION</div>'+(i.place?'<div>'+esc(i.place)+'</div>':'')+(i.delDate?'<div class="mono">'+(i.delStatus==='Delivered'?'Delivered on ':'Planned: ')+esc(i.delDate)+'</div>':'')+'</div>':'';
+ENT.deposits={t:'Deposit',f:()=>[{k:'customerId',l:'Customer',t:'select',opts:custOpts,req:1},{k:'date',l:'Date received',t:'date',req:1},{k:'amount',l:'Deposit amount',t:'number',req:1},{k:'currency',l:'Currency',t:'select',opts:CUR},{k:'rate',l:'AFN per 1 USD (if AFN)',t:'number'},{k:'method',l:'Method',t:'select',opts:()=>opt(L('methods'))},{k:'notes',l:'What is it for (notes)',wide:1}]};
+DEFV.deposits=()=>({date:today(),currency:'USD',rate:S.settings.rate,method:L('methods')[0]});
+
 boot();
 window.__NL={checkAll,chkHTML,dataCheck,containerProblem,pDoneProblem,pIntegrity,pReallocPlan,pMat,pParts,pTotal,pAlloc,prodRows,prodMatRows,prodMatTotals,buildReport,csvOf,readBackup,makeBackup,APP_REL,SCHEMA,PO,validateBackup,statsFor,openWorker,openAssign,openWpay,openWorkerDoc,openAssignDoc,openPurchaseDoc,UST:()=>UST,undoDelete,doDelete,backupFile,saveFile,fmtStamp,flush(){if(saveT)saveNow()},get S(){return S},render,calc,ACT,openInvoice,openPurchase,openExpense,openAsset,openRental,openEntity,P,R,rangeFor,g2j,j2g,statsFor,save,adopt,migrate,syncAssets,owedAt,recAt};
 })();
