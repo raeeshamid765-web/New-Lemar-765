@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="NEW LEMAR">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0B1F4D">
-<title>NEW LEMAR BUSINESS SYSTEM V5.3</title>
+<title>NEW LEMAR BUSINESS SYSTEM V5.4</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* Layout: sticky command bar with scrollable tabs above a card grid. A period bar (Gregorian or Solar Hijri) drives dashboard and reports; every cost flows purchase -> unit/job -> invoice so profit is real. */
@@ -190,7 +190,7 @@ textarea{resize:vertical;min-height:70px}
 <div class="wrap">
   <header class="bar">
     <div class="bar-in">
-      <div class="brand"><svg role="img" aria-label="NEW LEMAR logo"><use href="#nl"/></svg><div><span id="coName">NEW LEMAR</span><small>BUSINESS SYSTEM V5.3</small></div></div>
+      <div class="brand"><svg role="img" aria-label="NEW LEMAR logo"><use href="#nl"/></svg><div><span id="coName">NEW LEMAR</span><small>BUSINESS SYSTEM V5.4</small></div></div>
       <div class="acct">
         <div><small>RECEIVABLES</small><span class="big num" id="hRec">0</span></div>
         <div><small>INVENTORY VALUE</small><span class="big num" id="hStk">0</span></div>
@@ -264,7 +264,7 @@ function monthsIn(cal,from,to){const out=[],c=toCal(cal,from);let y=c[0],m=c[1],
 /* ================= state ================= */
 const KEY='newlemar_v5',KEY0='newlemar_v5',OLDKEY='newlemar_v3';
 /* Application release (what you see) and internal data schema (how data is stored) are different things. V5.2 changes no stored structure, so the schema stays 5. */
-const APP_REL='V5.3',SCHEMA=5;let LASTLOST=0;
+const APP_REL='V5.4',SCHEMA=5;let LASTLOST=0;
 let S=null,view='dash',sub='pur',q='',fil='all',mHandler=null,lastRep=null,CC=null,DEMO_UNSAVED=false;
 const P={preset:'month',from:today(),to:today(),compare:true};
 const R={type:'summary',cust:'',worker:'',trade:'',asset:''};
@@ -1671,29 +1671,30 @@ function openSplit(id){
   const fs=[{k:'date',l:'Date of the split',t:'date',req:1},{k:'mode',l:'How to divide the original container cost',t:'select',opts:()=>[{v:'equal',l:'Equally between the pieces'},{v:'length',l:'By length (feet)'},{v:'manual',l:'Manual amounts'}]},
     {k:'parts',l:'New parts bought (doors, back walls...) - total for all pieces',t:'number'},{k:'cut',l:'Cutting / welding cost - total (optional)',t:'number'},{k:'currency',l:'Parts and cutting prices are in',t:'select',opts:CUR},{k:'rate',l:'AFN per 1 USD (if AFN)',t:'number'},{k:'notes',l:'Notes',t:'textarea',wide:1}];
   const vals={date:today(),mode:'equal',currency:'USD',rate:S.settings.rate,parts:'',cut:''};
-  const row=(sz)=>'<tr class="sp"><td><input data-s="no" placeholder="New container number" style="min-width:150px"></td><td><input data-s="size" placeholder="20ft" value="'+esc(sz||'')+'" style="width:78px"></td><td class="mf"><input data-s="man" type="number" inputmode="decimal" step="any" placeholder="USD" style="width:90px"></td><td><button type="button" class="btn sm" data-sprm="1">x</button></td></tr>';
+  const row=(sz)=>'<tr class="sp"><td><input data-s="no" placeholder="New container number" style="min-width:150px"></td><td style="text-align:center"><input type="checkbox" data-s="keep" title="This piece keeps the old number" style="width:22px;height:22px"></td><td><input data-s="size" placeholder="20ft" value="'+esc(sz||'')+'" style="width:78px"></td><td class="mf"><input data-s="man" type="number" inputmode="decimal" step="any" placeholder="USD" style="width:90px"></td><td><button type="button" class="btn sm" data-sprm="1">x</button></td></tr>';
   const half=len0>0?(len0/2)+'ft':'';
-  openModal('Split container '+esc(x.no),'<p class="mut" style="margin:0 0 10px">Container <b>'+esc(x.no)+'</b> ('+esc(x.sub||'')+') cost <b class="num">'+usd(orig)+'</b> (price, transport and expenses). It is cut into new containers, each with its own number. The cost of the new parts and cutting is divided <b>equally</b> between the pieces. Nothing is counted twice: the total of the pieces is the original cost plus the new parts and cutting.</p>'+fieldsHTML(fs,vals)+
-    '<div style="margin-top:14px"><div class="scroll"><table class="lines"><thead><tr><th>New container number</th><th>Size</th><th class="mf">Manual cost</th><th></th></tr></thead><tbody id="spbody">'+row(half)+row(half)+'</tbody></table></div><button class="btn sm" type="button" id="spadd">+ Add another piece</button></div><div id="spprev" class="card" style="margin-top:12px;box-shadow:none"></div>',()=>{
+  openModal('Split container '+esc(x.no),'<p class="mut" style="margin:0 0 10px">Container <b>'+esc(x.no)+'</b> ('+esc(x.sub||'')+') cost <b class="num">'+usd(orig)+'</b> (price, transport and expenses). It is cut into pieces. One piece can keep the old number (tick the box), the other pieces get new numbers. The cost of the new parts and cutting is divided <b>equally</b> between the pieces. Nothing is counted twice: the total of the pieces is the original cost plus the new parts and cutting.</p>'+fieldsHTML(fs,vals)+
+    '<div style="margin-top:14px"><div class="scroll"><table class="lines"><thead><tr><th>Container number</th><th>Keeps old number</th><th>Size</th><th class="mf">Manual cost</th><th></th></tr></thead><tbody id="spbody">'+row(half)+row(half)+'</tbody></table></div><button class="btn sm" type="button" id="spadd">+ Add another piece</button></div><div id="spprev" class="card" style="margin-top:12px;box-shadow:none"></div>',()=>{
     const P=plan();if(P.err){toast(P.err);return false}
     const v=P.v,n=P.pcs.length;
     if(n<2){toast('A split needs at least two pieces');return false}
     if(!isDate(v.date)){toast('Enter a valid date');return false}
     if(x.date&&v.date<x.date){toast('The split date is before the container was acquired ('+x.date+')');return false}
-    const seen={};
-    for(const p of P.pcs){if(!p.no){toast('Enter the container number of every piece');return false}if(!p.size){toast('Enter the size of every piece (for example 20ft)');return false}
+    const seen={};if(P.pcs.filter(p=>p.keep).length>1){toast('Only one piece can keep the old number');return false}
+    for(const p of P.pcs){if(p.keep)p.no=String(x.no||'').toUpperCase();if(!p.no){toast('Enter the container number of every piece');return false}if(!p.size){toast('Enter the size of every piece (for example 20ft)');return false}
       const k=ikey('',p.no);if(seen[k]){toast('The number '+p.no+' is used twice');return false}seen[k]=1;
-      if(S.assets.some(a=>a.kind==='unit'&&a.type===x.type&&ikey('',a.no)===k)){toast('The number '+p.no+' already exists in Containers. Each new piece needs a new number.');return false}}
+      if(S.assets.some(a=>a.kind==='unit'&&a.type===x.type&&ikey('',a.no)===k&&!(p.keep&&a.id===id))){toast('The number '+p.no+' already exists in Containers. Each new piece needs a new number.');return false}}
     const C2=calc(),pb2=splitProblem(C2,id);if(pb2){toast(pb2);return false}
     const want=r2(orig+P.partsU+P.cutU),got=r2(sum(P.pcs,p=>p.total));if(Math.abs(want-got)>0.011){toast('Internal check failed: pieces total '+usd(got)+' but should be '+usd(want)+'. Nothing was saved.');return false}
-    const splitId=newId(),ids=[],pieces=[];
-    P.pcs.forEach(p=>{const a={id:newId(),purchaseId:'',kind:'unit',type:x.type,sub:p.size,no:p.no,name:'',date:v.date,qty:1,cost:Math.round(p.total*10000)/10000,tr:0,notes:'Cut from container '+x.no+(v.notes?' · '+v.notes:''),currency:'USD',rate:S.settings.rate,splitFrom:id,splitId};
-      S.assets.push(a);ids.push(a.id);pieces.push({assetId:a.id,no:p.no,size:p.size,orig:p.orig,parts:p.parts,cut:p.cut,total:p.total})});
+    const splitId=newId(),ids=[],pieces=[],srcNo=x.no;
+    if(P.pcs.some(p=>p.keep)){let j=1,nn;const taken=z=>S.assets.some(a=>a.kind==='unit'&&a.type===x.type&&ikey('',a.no)===ikey('',z));do{nn=srcNo+' (split'+(j>1?' '+j:'')+')';j++}while(taken(nn));x.a.splitOrigNo=srcNo;x.a.no=nn}
+    P.pcs.forEach(p=>{const a={id:newId(),purchaseId:'',kind:'unit',type:x.type,sub:p.size,no:p.no,name:'',date:v.date,qty:1,cost:Math.round(p.total*10000)/10000,tr:0,notes:'Cut from container '+srcNo+(v.notes?' · '+v.notes:''),currency:'USD',rate:S.settings.rate,splitFrom:id,splitId};
+      S.assets.push(a);ids.push(a.id);pieces.push({assetId:a.id,keep:!!p.keep,no:p.no,size:p.size,orig:p.orig,parts:p.parts,cut:p.cut,total:p.total})});
     x.a.splitInto=ids;x.a.splitId=splitId;
-    S.containerSplits.push({id:splitId,date:v.date,sourceId:id,sourceNo:x.no,sourceSub:x.sub,origUsd:orig,partsUsd:P.partsU,cutUsd:P.cutU,mode:v.mode,notes:v.notes||'',pieces});
-    save();render();toast('Container split into '+n+' new containers')});
+    S.containerSplits.push({id:splitId,date:v.date,sourceId:id,sourceNo:srcNo,sourceSub:x.sub,origUsd:orig,partsUsd:P.partsU,cutUsd:P.cutU,mode:v.mode,notes:v.notes||'',pieces});
+    save();render();toast('Container split into '+n+' pieces')});
   rateSync();
-  function plan(){const v=readFields(fs),rows=$$('#spbody .sp').map(r=>({no:r.querySelector('[data-s=no]').value.trim().toUpperCase(),size:r.querySelector('[data-s=size]').value.trim(),man:parseFloat(r.querySelector('[data-s=man]').value)})),n=rows.length;
+  function plan(){const v=readFields(fs),rows=$$('#spbody .sp').map(r=>({no:r.querySelector('[data-s=no]').value.trim().toUpperCase(),keep:r.querySelector('[data-s=keep]').checked,size:r.querySelector('[data-s=size]').value.trim(),man:parseFloat(r.querySelector('[data-s=man]').value)})),n=rows.length;
     const cv=a=>{a=+a||0;if(a<0)return NaN;return v.currency==='AFN'?(v.rate>0?a/v.rate:NaN):a},partsU=r2(cv(v.parts)),cutU=r2(cv(v.cut));
     if(!(partsU>=0)||!(cutU>=0))return {err:'Enter valid parts and cutting amounts (and the AFN rate if they are in AFN). They cannot be negative.',v,pcs:rows};
     let o;if(v.mode==='equal')o=allocEqual(orig,n,0);else if(v.mode==='length'){const w=rows.map(r=>parseFloat(r.size));if(w.some(z=>!(z>0)))return {err:'Enter the size of every piece in feet (like 20ft) to divide by length, or choose another way to divide.',v,pcs:rows};o=allocWeights(orig,w)}
@@ -1703,20 +1704,20 @@ function openSplit(id){
   const prev=()=>{const P=plan();$$('#spbody .mf').forEach(e=>e.style.display=(P.v&&P.v.mode==='manual')?'':'none');
     const th=$('#spbody').closest('table').querySelector('th.mf');if(th)th.style.display=(P.v&&P.v.mode==='manual')?'':'none';
     $('#spprev').innerHTML=P.err?'<span class="warnc">'+esc(P.err)+'</span>':'<div class="scroll"><table><thead><tr><th>Piece</th><th class="r">Container share</th><th class="r">New parts</th><th class="r">Cutting</th><th class="r">Real cost</th></tr></thead><tbody>'+P.pcs.map(p=>'<tr><td>'+esc(p.no||'?')+' · '+esc(p.size)+'</td><td class="r num">'+usd(p.orig)+'</td><td class="r num">'+usd(p.parts)+'</td><td class="r num">'+usd(p.cut)+'</td><td class="r num"><b>'+usd(p.total)+'</b></td></tr>').join('')+'</tbody><tfoot><tr><td><b>Total</b></td><td class="r num">'+usd(sum(P.pcs,p=>p.orig))+'</td><td class="r num">'+usd(P.partsU)+'</td><td class="r num">'+usd(P.cutU)+'</td><td class="r num"><b>'+usd(sum(P.pcs,p=>p.total))+'</b></td></tr></tfoot></table></div>'};
-  const mb=$('#mform');mb.addEventListener('input',prev);mb.addEventListener('change',prev);
+  const mb=$('#mform');mb.addEventListener('change',e=>{const k=e.target.closest&&e.target.closest('[data-s=keep]');if(!k)return;$$('#spbody .sp').forEach(r=>{const c=r.querySelector('[data-s=keep]'),n=r.querySelector('[data-s=no]');if(c!==k||!k.checked){if(c!==k)c.checked=false;if(!c.checked&&n.dataset.kept){n.value='';n.disabled=false;delete n.dataset.kept}}else{n.value=x.no;n.disabled=true;n.dataset.kept='1'}})},true);mb.addEventListener('input',prev);mb.addEventListener('change',prev);
   $('#spadd').addEventListener('click',()=>{$('#spbody').insertAdjacentHTML('beforeend',row(''));prev()});
   $('#spbody').addEventListener('click',e=>{if(e.target.closest('[data-sprm]')){if($$('#spbody .sp').length>2){e.target.closest('tr').remove();prev()}else toast('A split needs at least two pieces')}});
   prev()}
 async function undoSplit(id){
   const C=calc(),x=C.am[id],sp=S.containerSplits.find(s=>s.sourceId===id);if(!x||!sp){toast('This container has no split to undo.');return}
   for(const p of sp.pieces){const y=C.am[p.assetId];if(!y)continue;
-    if(y.soldInv||y.rentedBy||y.ee.length||y.labs.length||S.invoices.some(i=>i.lines.some(l=>l.assetId===y.id))||S.rentals.some(r=>r.assetId===y.id)||PO().some(o=>o.assetId===y.id)||y.a.productionId){toast('Cannot undo: piece '+y.no+' is already sold, rented, has expenses or is used in production.');return}}
-  const w=await askDlg('Undo the split?','<p>The '+sp.pieces.length+' new containers ('+sp.pieces.map(p=>esc(p.no)).join(', ')+') will be removed and container <b>'+esc(x.no)+'</b> comes back to inventory with its old cost.</p>',[{v:'go',l:'Undo the split',cls:'danger'},{v:'cancel',l:'Keep',cls:'pri'}]);
+    if(y.a.splitInto||y.soldInv||y.rentedBy||y.ee.length||y.labs.length||S.invoices.some(i=>i.lines.some(l=>l.assetId===y.id))||S.rentals.some(r=>r.assetId===y.id)||PO().some(o=>o.assetId===y.id)||y.a.productionId){toast('Cannot undo: piece '+y.no+' is already split again, sold, rented, has expenses or is used in production.');return}}
+  const w=await askDlg('Undo the split?','<p>The '+sp.pieces.length+' pieces ('+sp.pieces.map(p=>esc(p.no)).join(', ')+') will be removed and container <b>'+esc(sp.sourceNo)+'</b> comes back to inventory with its old cost.</p>',[{v:'go',l:'Undo the split',cls:'danger'},{v:'cancel',l:'Keep',cls:'pri'}]);
   if(w!=='go')return;
-  const ids=sp.pieces.map(p=>p.assetId);S.assets=S.assets.filter(a=>ids.indexOf(a.id)<0);delete x.a.splitInto;delete x.a.splitId;S.containerSplits=S.containerSplits.filter(s=>s.id!==sp.id);
-  save();closeModal();render();toast('Split undone. Container '+x.no+' is back in inventory.')}
+  const ids=sp.pieces.map(p=>p.assetId);S.assets=S.assets.filter(a=>ids.indexOf(a.id)<0);delete x.a.splitInto;delete x.a.splitId;if(x.a.splitOrigNo){x.a.no=x.a.splitOrigNo;delete x.a.splitOrigNo}S.containerSplits=S.containerSplits.filter(s=>s.id!==sp.id);
+  save();closeModal();render();toast('Split undone. Container '+sp.sourceNo+' is back in inventory.')}
 (function(){const _o=openAssetDoc;openAssetDoc=function(id){_o(id);const C=calc(),x=C.am[id];if(!x||x.kind!=='unit')return;const f=$('#mform');if(!f)return;
-  let h='';if(x.a.splitFrom){const sp=S.containerSplits.find(s=>s.id===x.a.splitId);h+='<p class="mut" style="margin:8px 0 0;font-size:12px">Cut from container <b>'+esc(sp?sp.sourceNo:'?')+'</b> on '+esc(sp?sp.date:'')+'. <button class="btn sm" type="button" data-asset="'+x.a.splitFrom+'">Open the original container</button></p>'}
+  let h='';if(x.a.splitFrom){const sp=S.containerSplits.find(s=>s.id===x.a.splitId);h+='<p class="mut" style="margin:8px 0 0;font-size:12px">'+(sp&&sp.pieces.some(p=>p.assetId===id&&p.keep)?'Cut down from the original container <b>'+esc(sp.sourceNo)+'</b> and kept its number':'Cut from container <b>'+esc(sp?sp.sourceNo:'?')+'</b>')+' on '+esc(sp?sp.date:'')+'. <button class="btn sm" type="button" data-asset="'+x.a.splitFrom+'">Open the old record (before the cut)</button></p>'}
   if(x.a.splitInto){const sp=S.containerSplits.find(s=>s.id===x.a.splitId);h+='<p class="mut" style="margin:8px 0 0;font-size:12px">This container was split on '+esc(sp?sp.date:'')+' into: '+(sp?sp.pieces.map(p=>esc(p.no)+' ('+esc(p.size)+', '+usd(p.total)+')').join(', '):'')+'. Its cost now belongs to those pieces.</p>'}
   let b='';if(!splitProblem(C,id))b+='<button class="btn" type="button" data-split="'+id+'">Split container</button>';if(x.a.splitInto)b+='<button class="btn" type="button" data-undosplit="'+id+'">Undo split</button>';
   if(h||b)f.insertAdjacentHTML('beforeend',h+(b?'<div class="act noprint">'+b+'</div>':''))}})();
